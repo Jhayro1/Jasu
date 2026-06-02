@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import type {
   AiImprovementPlanResponse,
   AiProviderConfig,
@@ -9,7 +9,7 @@ import type {
   IndexSummary,
   MaskedAiProviderConfig,
 } from '@jasu/contracts';
-import { Bot, Loader2, Play, Save, Sparkles, X } from 'lucide-react';
+import { Bot, Loader2, Play, Save, Sparkles, TestTube2, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspaceStore } from '../stores/workspace.store';
 
@@ -54,6 +54,14 @@ export function AiAssistantModal({ open, onClose }: AiAssistantModalProps) {
     () => providers.filter(provider => provider.enabled && provider.hasApiKey),
     [providers],
   );
+
+  useEffect(() => {
+    if (!open || !providers.length) return;
+    const selectable = providers.find(provider => provider.id === providerId && provider.enabled && provider.hasApiKey);
+    if (!selectable) {
+      setProviderId(providerOptions[0]?.id ?? '');
+    }
+  }, [open, providerId, providerOptions, providers]);
 
   if (!open) return null;
 
@@ -144,13 +152,20 @@ export function AiAssistantModal({ open, onClose }: AiAssistantModalProps) {
       </div>
 
       {mode === 'settings' ? (
-        <AiSettings providers={providers} onSaved={setProviders} />
+        <AiSettings
+          providers={providers}
+          onSaved={savedProviders => {
+            setProviders(savedProviders);
+            setProviderId(savedProviders.find(provider => provider.enabled && provider.hasApiKey)?.id ?? savedProviders[0]?.id ?? '');
+          }}
+        />
       ) : (
         <div className="ai-modal__content">
           <div className="ai-controls">
             <label>
               Proveedor
               <select value={providerId} onChange={event => setProviderId(event.target.value)}>
+                {providerOptions.length === 0 ? <option value="">Sin proveedor disponible</option> : null}
                 {providerOptions.map(provider => (
                   <option key={provider.id} value={provider.id}>
                     {provider.name} / {provider.model}
@@ -205,14 +220,14 @@ function AiSettings({
   onSaved: (providers: MaskedAiProviderConfig[]) => void;
 }) {
   const [status, setStatus] = useState<string | undefined>();
+  const [isTesting, setIsTesting] = useState(false);
   const defaultProvider = providers[0];
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  const providerFromForm = (formElement: HTMLFormElement): AiProviderConfig => {
+    const form = new FormData(formElement);
     const baseUrl = String(form.get('baseUrl') || '').trim();
     const apiKey = String(form.get('apiKey') || '').trim();
-    const provider: AiProviderConfig = {
+    return {
       id: String(form.get('id') || defaultProvider?.id || crypto.randomUUID()),
       name: String(form.get('name') || 'OpenAI'),
       kind: String(form.get('kind') || 'open_ai') as AiProviderKind,
@@ -221,9 +236,30 @@ function AiSettings({
       ...(baseUrl ? { baseUrl } : {}),
       ...(apiKey ? { apiKey } : {}),
     };
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const provider = providerFromForm(event.currentTarget);
     const saved = await api.saveAiSettings([provider]);
     onSaved(saved);
-    setStatus('Configuracion guardada en el backend.');
+    setStatus('Configuracion guardada. Ya puedes seleccionarla en Consulta o Mejoras.');
+  };
+
+  const handleTest = async (event: MouseEvent<HTMLButtonElement>) => {
+    const form = event.currentTarget.form;
+    if (!form) return;
+
+    setIsTesting(true);
+    setStatus(undefined);
+    try {
+      const response = await api.testAiSettings(providerFromForm(form));
+      setStatus(response.ok ? `Conexion IA correcta: ${response.message}` : `No conecto: ${response.message}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'No se pudo probar la configuracion IA.');
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   return (
@@ -257,9 +293,14 @@ function AiSettings({
         <input name="enabled" type="checkbox" defaultChecked={defaultProvider?.enabled ?? true} />
         Activo
       </label>
-      <button className="primary-action" type="submit">
-        <Save size={14} /> Guardar configuracion
-      </button>
+      <div className="ai-actions">
+        <button className="secondary-action" type="button" disabled={isTesting} onClick={event => void handleTest(event)}>
+          {isTesting ? <Loader2 size={14} /> : <TestTube2 size={14} />} Probar conexion
+        </button>
+        <button className="primary-action" type="submit">
+          <Save size={14} /> Guardar configuracion
+        </button>
+      </div>
       {status ? <p className="ai-status">{status}</p> : null}
       {providers.length ? (
         <div className="ai-provider-list">
