@@ -1,0 +1,32 @@
+[package]
+name = "pgvault-desktop"
+version = "0.1.0"
+description = "Jasu desktop PostgreSQL client"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "pgvault_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "pgvault-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+pgvault-api-contract = { path = "../../../crates/pgvault-api-contract" }
+pgvault-core = { path = "../../../crates/pgvault-core" }
+serde.workspace = true
+tauri.workspace = true
+tauri-plugin-shell.workspace = true
+tauri-plugin-sql.workspace = true
+tauri-plugin-store.workspace = true
+tauri-plugin-updater.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

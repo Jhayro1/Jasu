@@ -1,0 +1,31 @@
+{
+  "name": "jasu",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.20.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @jasu/web dev",
+    "dev:desktop": "pnpm --filter @jasu/desktop dev",
+    "build": "pnpm -r --if-present build",
+    "build:web": "pnpm --filter @jasu/web build",
+    "build:desktop": "pnpm --filter @jasu/desktop build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "test": "pnpm -r --if-present test",
+    "preview:web": "pnpm --filter @jasu/web preview"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@typescript-eslint/eslint-plugin": "8.56.1",
+    "@typescript-eslint/parser": "8.56.1",
+    "eslint": "10.0.2",
+    "typescript": "6.0.3",
+    "vite": "8.0.13",
+    "vitest": "4.0.15"
+  }
+}

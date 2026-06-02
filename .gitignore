@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+.turbo/
+.vite/
+.playwright-mcp/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/

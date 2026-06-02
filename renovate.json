@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "matchManagers": ["npm", "cargo"],
+      "rangeStrategy": "pin"
+    },
+    {
+      "matchPackageNames": ["/^sqlx$/", "/^rustls$/"],
+      "ignoreUnstable": true
+    }
+  ]
+}
+

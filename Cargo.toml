@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+  "apps/api",
+  "apps/desktop/src-tauri",
+  "crates/pgvault-api-contract",
+  "crates/pgvault-core",
+]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/pgvault/pgvault"
+rust-version = "1.82"
+
+[workspace.dependencies]
+anyhow = "1.0.102"
+axum = { version = "0.8.9", features = ["http2", "macros", "json"] }
+aes-gcm = "0.10.3"
+base64 = "0.22.1"
+chrono = { version = "0.4.42", features = ["serde"] }
+futures = "0.3.31"
+keyring = "4.0.1"
+rand = "0.9.2"
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "rustls-tls"] }
+russh = { version = "0.61.1", default-features = false, features = ["flate2", "ring", "rsa"] }
+rustls = "0.23.40"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+sha2 = "0.10.9"
+sqlx = { version = "0.8.6", features = ["postgres", "runtime-tokio-rustls", "uuid", "chrono", "json", "ipnetwork", "mac_address"] }
+sqlparser = "0.59.0"
+tauri = { version = "2.11.2", features = [] }
+tauri-build = "2.6.2"
+tauri-plugin-shell = "2.3.5"
+tauri-plugin-sql = { version = "2.4.0", features = ["sqlite"] }
+tauri-plugin-store = "2.4.3"
+tauri-plugin-updater = "2.10.1"
+thiserror = "2.0.18"
+tokio = { version = "1.52.3", features = ["full"] }
+tower-http = { version = "0.6.11", features = ["cors", "trace", "timeout", "set-header", "limit", "fs"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.22", features = ["env-filter", "json"] }
+utoipa = { version = "5.5.0", features = ["axum_extras", "chrono", "uuid"] }
+uuid = { version = "1.23.1", features = ["v4", "serde"] }

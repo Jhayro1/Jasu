@@ -1,0 +1,39 @@
+{
+  "name": "@jasu/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@heroui/react": "3.0.5",
+    "@heroui/styles": "3.0.5",
+    "@monaco-editor/react": "4.7.0",
+    "@jasu/contracts": "workspace:*",
+    "@tanstack/react-query": "5.100.11",
+    "@tanstack/react-router": "1.170.4",
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-virtual": "3.13.24",
+    "@xyflow/react": "12.10.2",
+    "lucide-react": "1.16.0",
+    "monaco-editor": "0.55.1",
+    "motion": "12.39.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "recharts": "3.8.1",
+    "sql-formatter": "15.8.0",
+    "zustand": "5.0.13"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "typescript": "6.0.3",
+    "vitest": "4.0.15"
+  }
+}
+

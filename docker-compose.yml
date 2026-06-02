@@ -1,0 +1,37 @@
+services:
+  jasu:
+    image: ${JASU_IMAGE:-jasu:local}
+    build:
+      context: .
+    environment:
+      RUST_LOG: info
+      JASU_ADDR: 0.0.0.0:8080
+      JASU_API_TOKEN: ${JASU_API_TOKEN:-dev-token}
+      JASU_SECRET: ${JASU_SECRET:-change-me-in-production}
+      JASU_DATA_DIR: /data
+    ports:
+      - "8080:8080"
+    volumes:
+      - jasu-data:/data
+    healthcheck:
+      test: ["CMD", "/pgvault-api", "--healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["devdb"]
+    environment:
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: devdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
+  jasu-data:
