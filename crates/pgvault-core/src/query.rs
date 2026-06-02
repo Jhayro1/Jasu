@@ -22,7 +22,9 @@ impl PoolRegistry {
 
         self.track_query(query_id.clone(), backend_pid).await;
         let execution_sql = apply_select_limit(&request.sql, request.limit, request.offset);
-        let query_result = sqlx::query(&execution_sql).fetch_all(&mut *connection).await;
+        let query_result = sqlx::query(&execution_sql)
+            .fetch_all(&mut *connection)
+            .await;
         self.untrack_query(&query_id).await;
 
         let rows = query_result?;
@@ -88,7 +90,9 @@ impl PoolRegistry {
             .execute(&mut *connection)
             .await?;
         let execution_sql = apply_select_limit(&request.sql, request.limit, request.offset);
-        let query_result = sqlx::query(&execution_sql).fetch_all(&mut *connection).await;
+        let query_result = sqlx::query(&execution_sql)
+            .fetch_all(&mut *connection)
+            .await;
         let _ = sqlx::query("rollback").execute(&mut *connection).await;
         self.untrack_query(&query_id).await;
 

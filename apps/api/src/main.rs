@@ -345,12 +345,8 @@ async fn insert_row(
         .await?;
     ensure_insertable_table(&tables, &request.table)?;
 
-    let (sql, binds) = build_insert_execution_sql(
-        &request.schema,
-        &request.table,
-        &request.values,
-        &columns,
-    )?;
+    let (sql, binds) =
+        build_insert_execution_sql(&request.schema, &request.table, &request.values, &columns)?;
     let pool = state.pools.pool(&request.connection_id).await?;
     let mut query = sqlx::query(&sql);
     for value in binds {
@@ -585,9 +581,16 @@ async fn analyze_slow_query(
     let mut warnings = Vec::new();
     let mut suggestions = Vec::new();
     let mut suggested_indexes = Vec::new();
-    collect_plan_warnings(&plan, &mut warnings, &mut suggestions, &mut suggested_indexes);
+    collect_plan_warnings(
+        &plan,
+        &mut warnings,
+        &mut suggestions,
+        &mut suggested_indexes,
+    );
 
-    let score = if execution_time_ms.unwrap_or(0.0) > 1000.0 || estimated_cost.unwrap_or(0.0) > 100_000.0 {
+    let score = if execution_time_ms.unwrap_or(0.0) > 1000.0
+        || estimated_cost.unwrap_or(0.0) > 100_000.0
+    {
         SlowQueryScore::Critical
     } else if execution_time_ms.unwrap_or(0.0) > 300.0 || estimated_cost.unwrap_or(0.0) > 25_000.0 {
         SlowQueryScore::Slow
@@ -682,9 +685,9 @@ async fn download_backup(
         .get(&id)
         .cloned()
         .ok_or_else(|| AppError::bad_request("JobNotFound", "Backup job was not found"))?;
-    let path = job
-        .artifact_path
-        .ok_or_else(|| AppError::bad_request("BackupUnavailable", "Backup artifact is not ready"))?;
+    let path = job.artifact_path.ok_or_else(|| {
+        AppError::bad_request("BackupUnavailable", "Backup artifact is not ready")
+    })?;
     let bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
     let filename = PathBuf::from(&path)
         .file_name()
@@ -998,7 +1001,10 @@ async fn apply_ai_improvements(
 
 fn ensure_insertable_table(tables: &[TableSummary], table: &str) -> Result<(), AppError> {
     let Some(summary) = tables.iter().find(|item| item.name == table) else {
-        return Err(AppError::bad_request("TableNotFound", "Table was not found"));
+        return Err(AppError::bad_request(
+            "TableNotFound",
+            "Table was not found",
+        ));
     };
     if !matches!(summary.kind, TableKind::Table) {
         return Err(AppError::bad_request(
@@ -1143,7 +1149,10 @@ fn collect_plan_warnings(
                     }
                 }
                 if node_type.contains("Sort") {
-                    suggestions.push("Sort node detected; verify ORDER BY columns and available indexes".to_owned());
+                    suggestions.push(
+                        "Sort node detected; verify ORDER BY columns and available indexes"
+                            .to_owned(),
+                    );
                 }
             }
             for child in map.values() {
@@ -1171,7 +1180,11 @@ fn extract_number(value: &serde_json::Value, key: &str) -> Option<f64> {
 }
 
 fn classify_safe_change(ddl: &str) -> SafeChangeAnalyzeResponse {
-    let normalized = ddl.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let normalized = ddl
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
     if ddl.trim().is_empty() {
         return SafeChangeAnalyzeResponse {
             risk: SafeChangeRisk::Blocked,
@@ -1188,10 +1201,14 @@ fn classify_safe_change(ddl: &str) -> SafeChangeAnalyzeResponse {
     {
         return SafeChangeAnalyzeResponse {
             risk: SafeChangeRisk::Blocked,
-            summary: "Destructive database/schema/truncate changes are blocked in Safe Change Center".to_owned(),
+            summary:
+                "Destructive database/schema/truncate changes are blocked in Safe Change Center"
+                    .to_owned(),
             requires_backup: true,
             can_execute: false,
-            recommended_steps: vec!["Use an explicit manual workflow outside Safe Change Center".to_owned()],
+            recommended_steps: vec![
+                "Use an explicit manual workflow outside Safe Change Center".to_owned()
+            ],
             warnings: vec!["This operation can permanently remove data".to_owned()],
         };
     }
@@ -1208,21 +1225,31 @@ fn classify_safe_change(ddl: &str) -> SafeChangeAnalyzeResponse {
             "Index creation should use CONCURRENTLY for large production tables".to_owned(),
         )
     } else if normalized.contains("create index concurrently") {
-        recommended_steps.push("Run outside a transaction; PostgreSQL handles concurrent build phases".to_owned());
+        recommended_steps.push(
+            "Run outside a transaction; PostgreSQL handles concurrent build phases".to_owned(),
+        );
         (
             SafeChangeRisk::Low,
             "Concurrent index creation is the preferred low-lock path".to_owned(),
         )
     } else if normalized.contains("add constraint") && !normalized.contains("not valid") {
-        warnings.push("Adding a constraint without NOT VALID may scan and lock existing rows".to_owned());
-        recommended_steps.push("Use ADD CONSTRAINT ... NOT VALID, then VALIDATE CONSTRAINT".to_owned());
+        warnings.push(
+            "Adding a constraint without NOT VALID may scan and lock existing rows".to_owned(),
+        );
+        recommended_steps
+            .push("Use ADD CONSTRAINT ... NOT VALID, then VALIDATE CONSTRAINT".to_owned());
         (
             SafeChangeRisk::High,
             "Constraint validation may be safer as a two-phase migration".to_owned(),
         )
     } else if normalized.starts_with("alter table") {
-        warnings.push("Some ALTER TABLE forms rewrite the whole table or take ACCESS EXCLUSIVE locks".to_owned());
-        recommended_steps.push("Prefer nullable column add, batched backfill, then constraint validation".to_owned());
+        warnings.push(
+            "Some ALTER TABLE forms rewrite the whole table or take ACCESS EXCLUSIVE locks"
+                .to_owned(),
+        );
+        recommended_steps.push(
+            "Prefer nullable column add, batched backfill, then constraint validation".to_owned(),
+        );
         (
             SafeChangeRisk::High,
             "ALTER TABLE requires careful review on very large tables".to_owned(),
