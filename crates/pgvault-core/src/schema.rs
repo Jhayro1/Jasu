@@ -41,9 +41,9 @@ impl PoolRegistry {
             select
               n.nspname as schema,
               c.relname as name,
-              c.relkind as kind,
+              c.relkind::text as kind,
               coalesce(s.n_live_tup, c.reltuples, 0)::bigint as estimated_rows,
-              pg_size_pretty(pg_total_relation_size(c.oid)) as total_size
+              coalesce(pg_size_pretty(pg_total_relation_size(c.oid)), '0 bytes') as total_size
             from pg_class c
             join pg_namespace n on n.oid = c.relnamespace
             left join pg_stat_user_tables s on s.relid = c.oid
