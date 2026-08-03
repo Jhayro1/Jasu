@@ -1,4 +1,4 @@
-export type ThemeId = 'mono' | 'night' | 'canopy' | 'nebula' | 'custom';
+export type ThemeId = 'mono' | 'night' | 'canopy' | 'nebula' | 'doko' | 'doko-night' | 'custom';
 
 export interface ThemeValues {
   '--bg-900': string;
@@ -94,6 +94,78 @@ export const defaultCustomTheme: CustomThemeInput = {
 };
 
 export const themePresets: ThemePreset[] = [
+  // Los dos temas `doko` existen para que Jasu no parezca una aplicación
+  // prestada cuando se sirve dentro de ese panel. Son su paleta: neutros puros,
+  // sin tinte de color, y el acento es el mismo contraste invertido que usa en
+  // sus botones primarios.
+  {
+    id: 'doko',
+    name: 'Doko',
+    description: 'Neutros claros, a juego con el panel de Doko.',
+    scheme: 'light',
+    swatches: ['#ffffff', '#252525', '#343434'],
+    values: {
+      '--bg-900': '#ffffff',
+      '--bg-850': '#fafafa',
+      '--bg-800': '#ffffff',
+      '--bg-700': '#f7f7f7',
+      '--bg-600': '#ededed',
+      '--bg-500': '#e0e0e0',
+      '--accent': '#343434',
+      '--accent-dim': 'rgba(37, 37, 37, 0.08)',
+      '--accent-strong': '#111111',
+      '--success': '#177d5a',
+      '--warning': '#a16207',
+      '--error': '#c33a3a',
+      '--info': '#2f5fb5',
+      '--text-primary': '#252525',
+      '--text-secondary': '#606060',
+      '--text-tertiary': '#8e8e8e',
+      '--text-code': '#252525',
+      '--border-soft': 'rgba(37, 37, 37, 0.12)',
+      '--border-strong': 'rgba(37, 37, 37, 0.28)',
+      '--shadow-soft': 'rgba(37, 37, 37, 0.10)',
+      '--overlay': 'rgba(37, 37, 37, 0.45)',
+      '--row-border': 'rgba(37, 37, 37, 0.06)',
+      '--control-text': '#ffffff',
+      '--grid-line': 'rgba(37, 37, 37, 0.07)',
+      '--node-connected': 'rgba(37, 37, 37, 0.35)',
+    },
+  },
+  {
+    id: 'doko-night',
+    name: 'Doko oscuro',
+    description: 'Neutros oscuros, a juego con el panel de Doko.',
+    scheme: 'dark',
+    swatches: ['#252525', '#fafafa', '#434343'],
+    values: {
+      '--bg-900': '#252525',
+      '--bg-850': '#2b2b2b',
+      '--bg-800': '#343434',
+      '--bg-700': '#3b3b3b',
+      '--bg-600': '#434343',
+      '--bg-500': '#525252',
+      '--accent': '#eaeaea',
+      '--accent-dim': 'rgba(250, 250, 250, 0.10)',
+      '--accent-strong': '#ffffff',
+      '--success': '#4ade80',
+      '--warning': '#fbbf24',
+      '--error': '#f87171',
+      '--info': '#7ea6f0',
+      '--text-primary': '#fafafa',
+      '--text-secondary': '#b4b4b4',
+      '--text-tertiary': '#8e8e8e',
+      '--text-code': '#fafafa',
+      '--border-soft': 'rgba(250, 250, 250, 0.12)',
+      '--border-strong': 'rgba(250, 250, 250, 0.28)',
+      '--shadow-soft': 'rgba(0, 0, 0, 0.45)',
+      '--overlay': 'rgba(0, 0, 0, 0.60)',
+      '--row-border': 'rgba(250, 250, 250, 0.07)',
+      '--control-text': '#252525',
+      '--grid-line': 'rgba(250, 250, 250, 0.08)',
+      '--node-connected': 'rgba(250, 250, 250, 0.35)',
+    },
+  },
   {
     id: 'mono',
     name: 'Mono Ledger',
@@ -339,7 +411,15 @@ export function isHexColor(value: string): boolean {
 }
 
 function isThemeId(value: string | null): value is ThemeId {
-  return value === 'mono' || value === 'night' || value === 'canopy' || value === 'nebula' || value === 'custom';
+  return (
+    value === 'mono' ||
+    value === 'night' ||
+    value === 'canopy' ||
+    value === 'nebula' ||
+    value === 'doko' ||
+    value === 'doko-night' ||
+    value === 'custom'
+  );
 }
 
 function canUseStorage(): boolean {

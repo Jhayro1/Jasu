@@ -4,6 +4,13 @@ import { defineConfig } from 'vite';
 import { devPgApi } from './dev-pg-api';
 
 export default defineConfig({
+  // Rutas relativas al documento, no absolutas a la raíz del dominio. Es lo que
+  // permite servir la misma compilación colgada de un prefijo: los `import()`
+  // dinámicos ya resolvían bien —son relativos al módulo— pero el precargador
+  // de dependencias construía `/assets/…` con la base horneada, y bajo prefijo
+  // esos ficheros los pedía a otro servidor. Exige que el documento se sirva con
+  // barra final, para que el directorio base sea el correcto.
+  base: './',
   plugins: [devPgApi(), react(), tailwindcss()],
   server: {
     port: 5173,

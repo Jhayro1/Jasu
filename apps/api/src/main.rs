@@ -20,7 +20,7 @@ use axum::{
     middleware::{self, Next},
     response::{
         sse::{Event, KeepAlive, Sse},
-        Html, IntoResponse, Response,
+        Html, IntoResponse, Redirect, Response,
     },
     routing::{delete, get, post},
     Json, Router,
@@ -138,29 +138,36 @@ async fn main() -> anyhow::Result<()> {
     let static_dir = env_or_legacy("JASU_STATIC_DIR", "PGVAULT_STATIC_DIR")
         .unwrap_or_else(|| "./apps/web/dist".to_owned());
     let base_path = normalized_base_path(env::var("JASU_BASE_PATH").ok());
-    // El `index.html` que sale de Vite apunta a `/assets/…` en absoluto, así que
-    // bajo un prefijo el navegador pediría ficheros que no existen. Reescribirlo
-    // al arrancar —y no al compilar— es lo que permite que una sola imagen sirva
-    // tanto en la raíz como colgada de otra ruta.
+    // Los estáticos se compilan con rutas relativas al documento, así que colgar
+    // la aplicación de un prefijo no exige recompilarla. Lo único que hay que
+    // decirle en tiempo de ejecución es dónde está su API.
     let index_path = prepared_index_html(&static_dir, &base_path);
     let index_body = std::fs::read_to_string(&index_path).unwrap_or_default();
+
+    // Con rutas relativas, el directorio del documento es lo que decide dónde se
+    // buscan los assets. Servido en `/jasu` ese directorio sería la raíz del
+    // dominio —y los ficheros se pedirían a quien viva ahí—, así que sin barra
+    // final se redirige en lugar de servir.
+    let root_route = if base_path.is_empty() {
+        let body = index_body.clone();
+        get(move || {
+            let body = body.clone();
+            async move { Html(body).into_response() }
+        })
+    } else {
+        let target = format!("{base_path}/");
+        get(move || {
+            let target = target.clone();
+            async move { Redirect::permanent(&target).into_response() }
+        })
+    };
 
     let app = Router::new()
         .route(
             "/health",
             get(|| async { Json(serde_json::json!({ "ok": true })) }),
         )
-        // La raíz va por un manejador y no por `ServeDir`. Con la aplicación
-        // colgada de un prefijo, `nest` deja la ruta interna vacía al pedir
-        // `/jasu/`, y ahí `ServeDir` no encuentra el directorio que debería
-        // resolver a `index.html`: devolvía un 404 con cuerpo vacío.
-        .route(
-            "/",
-            get(move || {
-                let body = index_body.clone();
-                async move { Html(body) }
-            }),
-        )
+        .route("/", root_route)
         .nest("/api", protected)
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
@@ -195,10 +202,20 @@ async fn main() -> anyhow::Result<()> {
     let app = if base_path.is_empty() {
         app
     } else {
+        let body = index_body.clone();
         Router::new()
             .route(
                 "/health",
                 get(|| async { Json(serde_json::json!({ "ok": true })) }),
+            )
+            // `/jasu/` va fuera del anidado: al quitar el prefijo la ruta interna
+            // queda vacía y no llega a resolverse como `index.html`.
+            .route(
+                &format!("{base_path}/"),
+                get(move || {
+                    let body = body.clone();
+                    async move { Html(body) }
+                }),
             )
             .nest(&base_path, app)
     };
@@ -234,15 +251,15 @@ fn normalized_base_path(raw: Option<String>) -> String {
 
 /// Devuelve la ruta del `index.html` que hay que servir.
 ///
-/// Sin prefijo es el del propio artefacto y no se toca nada. Con prefijo hay que
-/// hacer dos cosas —mover las rutas absolutas que Vite hornea al compilar e
-/// inyectar la base de la API— y el resultado se escribe en un temporal, porque
-/// el directorio de estáticos viene de la imagen y es de sólo lectura. Se
-/// regenera en cada arranque, así que no es estado: es una copia derivada.
+/// Los estáticos ya se compilan con rutas relativas, así que lo único que se
+/// inyecta es dónde vive la API: bajo un prefijo, `/api` sería el de otro. El
+/// resultado va a un temporal porque el directorio de estáticos viene de la
+/// imagen y es de sólo lectura; se regenera en cada arranque, así que no es
+/// estado, es una copia derivada.
 ///
-/// Si algo falla se devuelve el original. Servir la aplicación mal enrutada es
-/// un fallo visible en cuanto se abre; no arrancar por un fichero temporal no lo
-/// sería tanto.
+/// Si algo falla se devuelve el original. Servir la aplicación apuntando a la
+/// API equivocada es un fallo visible en cuanto se abre; no arrancar por un
+/// fichero temporal no lo sería tanto.
 fn prepared_index_html(static_dir: &str, base_path: &str) -> String {
     let original = format!("{static_dir}/index.html");
     if base_path.is_empty() {
@@ -252,13 +269,11 @@ fn prepared_index_html(static_dir: &str, base_path: &str) -> String {
         tracing::warn!(path = %original, "no se pudo leer index.html");
         return original;
     };
-    let mut rewritten = source
-        .replace("href=\"/", &format!("href=\"{base_path}/"))
-        .replace("src=\"/", &format!("src=\"{base_path}/"));
     let injection = format!(
         "<script>window.__JASU_API_BASE__={:?};</script>",
         format!("{base_path}/api")
     );
+    let mut rewritten = source;
     match rewritten.find("</head>") {
         Some(position) => rewritten.insert_str(position, &injection),
         None => {

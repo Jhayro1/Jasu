@@ -3654,3 +3654,10 @@ kbd {
     display: none;
   }
 }
+
+/* Incrustado en otro panel: la marca y el enlace a la portada sobran, porque la
+   cabecera del anfitrión ya dice dónde está el usuario. El resto de la barra son
+   acciones reales —ejecutar, diagrama, backups— y se queda. */
+[data-embedded='true'] .titlebar__brand {
+  display: none;
+}

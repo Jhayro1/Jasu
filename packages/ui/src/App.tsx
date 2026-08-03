@@ -27,7 +27,7 @@ import { ThemePanel } from './components/ThemePanel';
 import { Titlebar } from './components/Titlebar';
 import { createAppQueryClient } from './queryClient';
 import { useWorkspaceStore } from './stores/workspace.store';
-import { applyStoredTheme } from './theme';
+import { applyStoredTheme, applyTheme, themePresets, type ThemeId } from './theme';
 
 const SqlEditor = lazy(() => import('./components/SqlEditor'));
 
@@ -81,7 +81,11 @@ function JasuShell() {
   const setCommandPaletteOpen = useWorkspaceStore(state => state.setCommandPaletteOpen);
 
   useLayoutEffect(() => {
-    applyStoredTheme();
+    // El anfitrión puede pedir un tema —y marcar que va incrustado— por el mismo
+    // canal del mismo origen que ya usa para el token. No se persiste: es la
+    // preferencia de esa sesión dentro de ese panel, no del usuario en Jasu.
+    const embedded = applyHostAppearance();
+    if (!embedded) applyStoredTheme();
   }, []);
 
   useEffect(() => onJasuUnauthorized(() => setApiUnlocked(false)), []);
@@ -205,6 +209,24 @@ function JasuShell() {
     },
     [enterConnection, setForeignKeys, setSelectedIndexes, setSelectedTable, upsertConnection],
   );
+
+  // Entrada directa a una conexión concreta.
+  //
+  // Quien integra Jasu en su propio panel ya sabe qué base quiere abrir: pasar
+  // por el centro de conexiones a elegirla de una lista repite un paso que ya se
+  // dio fuera. El nombre llega por `sessionStorage`, donde sólo puede escribir
+  // algo del mismo origen — es decir, el panel que lo aloja.
+  //
+  // Se consume una sola vez: si luego se vuelve al centro de conexiones a
+  // propósito, no hay que devolver al usuario aquí en la siguiente pintada.
+  useEffect(() => {
+    if (!apiUnlocked || connections.length === 0 || activeConnection) return;
+    const requested = takeRequestedConnection();
+    if (!requested) return;
+    const saved = connections.find(connection => connection.name === requested);
+    if (!saved) return;
+    void handleEnterConnection(saved).catch(() => undefined);
+  }, [apiUnlocked, connections, activeConnection, handleEnterConnection]);
 
   const handleRun = useCallback(async () => {
     setIsRunning(true);
@@ -463,6 +485,52 @@ function JasuShell() {
       <CommandPalette />
     </div>
   );
+}
+
+/**
+ * Nombre de la conexión que el anfitrión quiere abrir, si dejó alguno.
+ *
+ * Va por `sessionStorage` y no por la URL a propósito: la clave es la misma que
+ * ya se usa para el token, sólo la puede escribir algo del mismo origen, y no
+ * queda en el historial ni en los logs de ningún proxy. Se borra al leerla para
+ * que valga una vez y no secuestre las siguientes visitas.
+ */
+function takeRequestedConnection(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const requested = window.sessionStorage.getItem(requestedConnectionKey);
+    if (requested) window.sessionStorage.removeItem(requestedConnectionKey);
+    return requested || undefined;
+  } catch {
+    // Un navegador con el almacenamiento bloqueado sigue pudiendo usar Jasu a
+    // mano; simplemente no hay entrada directa.
+    return undefined;
+  }
+}
+
+const requestedConnectionKey = 'jasu.openConnection';
+const requestedThemeKey = 'jasu.theme';
+
+/**
+ * Adopta el aspecto que pida el anfitrión y devuelve si Jasu va incrustado.
+ *
+ * Sirve para que no parezca una aplicación prestada dentro de otro panel: el
+ * tema es el suyo y la cabecera deja de repetir la marca, que ya está arriba.
+ * No se guarda en `localStorage` porque no es una preferencia del usuario —lo
+ * es de quien lo aloja— y sobrescribirla le borraría la suya.
+ */
+function applyHostAppearance(): boolean {
+  if (typeof window === 'undefined') return false;
+  let requested: string | null = null;
+  try {
+    requested = window.sessionStorage.getItem(requestedThemeKey);
+  } catch {
+    return false;
+  }
+  if (!requested || !themePresets.some(preset => preset.id === requested)) return false;
+  applyTheme(requested as ThemeId, undefined, { persist: false });
+  document.documentElement.dataset.embedded = 'true';
+  return true;
 }
 
 function currentRoute() {
