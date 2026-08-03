@@ -433,7 +433,15 @@ export interface JasuClient {
 const runtimeEnv = (import.meta as ImportMeta & {
   env?: Record<string, string | boolean | undefined>;
 }).env;
-const defaultApiBase = runtimeEnv?.VITE_JASU_API_BASE ?? runtimeEnv?.VITE_PGVAULT_API_BASE ?? '/api';
+// El servidor inyecta esto en el `index.html` cuando la aplicación cuelga de un
+// prefijo. Manda sobre lo compilado a propósito: la misma imagen tiene que poder
+// servirse en la raíz o bajo `/jasu` sin volver a compilarse.
+const injectedApiBase =
+  typeof window === 'undefined'
+    ? undefined
+    : (window as Window & { __JASU_API_BASE__?: string }).__JASU_API_BASE__;
+const defaultApiBase =
+  injectedApiBase ?? runtimeEnv?.VITE_JASU_API_BASE ?? runtimeEnv?.VITE_PGVAULT_API_BASE ?? '/api';
 const defaultToken =
   runtimeEnv?.DEV === true || runtimeEnv?.MODE === 'development'
     ? String(runtimeEnv?.VITE_JASU_API_TOKEN ?? runtimeEnv?.VITE_PGVAULT_API_TOKEN ?? 'dev-token')

@@ -20,7 +20,7 @@ use axum::{
     middleware::{self, Next},
     response::{
         sse::{Event, KeepAlive, Sse},
-        IntoResponse, Response,
+        Html, IntoResponse, Response,
     },
     routing::{delete, get, post},
     Json, Router,
@@ -137,11 +137,29 @@ async fn main() -> anyhow::Result<()> {
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
     let static_dir = env_or_legacy("JASU_STATIC_DIR", "PGVAULT_STATIC_DIR")
         .unwrap_or_else(|| "./apps/web/dist".to_owned());
+    let base_path = normalized_base_path(env::var("JASU_BASE_PATH").ok());
+    // El `index.html` que sale de Vite apunta a `/assets/…` en absoluto, así que
+    // bajo un prefijo el navegador pediría ficheros que no existen. Reescribirlo
+    // al arrancar —y no al compilar— es lo que permite que una sola imagen sirva
+    // tanto en la raíz como colgada de otra ruta.
+    let index_path = prepared_index_html(&static_dir, &base_path);
+    let index_body = std::fs::read_to_string(&index_path).unwrap_or_default();
 
     let app = Router::new()
         .route(
             "/health",
             get(|| async { Json(serde_json::json!({ "ok": true })) }),
+        )
+        // La raíz va por un manejador y no por `ServeDir`. Con la aplicación
+        // colgada de un prefijo, `nest` deja la ruta interna vacía al pedir
+        // `/jasu/`, y ahí `ServeDir` no encuentra el directorio que debería
+        // resolver a `index.html`: devolvía un 404 con cuerpo vacío.
+        .route(
+            "/",
+            get(move || {
+                let body = index_body.clone();
+                async move { Html(body) }
+            }),
         )
         .nest("/api", protected)
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -152,6 +170,14 @@ async fn main() -> anyhow::Result<()> {
             header::REFERRER_POLICY,
             header::HeaderValue::from_static("no-referrer"),
         ))
+        // Sin esto cualquier sitio podría incrustar la aplicación en un marco y
+        // engañar a quien ya tenga sesión abierta. `SAMEORIGIN` deja pasar el
+        // caso legítimo —un panel que la sirve bajo su propio dominio— y corta
+        // el resto.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            header::HeaderValue::from_static("SAMEORIGIN"),
+        ))
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -159,10 +185,23 @@ async fn main() -> anyhow::Result<()> {
         ))
         .layer(TraceLayer::new_for_http())
         .fallback_service(
-            ServeDir::new(&static_dir)
-                .not_found_service(ServeFile::new(format!("{static_dir}/index.html"))),
+            ServeDir::new(&static_dir).not_found_service(ServeFile::new(&index_path)),
         )
         .with_state(state);
+
+    // Colgar la aplicación entera de un prefijo permite servirla en el mismo
+    // dominio que otra cosa, sin certificado ni DNS aparte. `/health` se queda
+    // en la raíz: es la sonda del contenedor y no debe moverse.
+    let app = if base_path.is_empty() {
+        app
+    } else {
+        Router::new()
+            .route(
+                "/health",
+                get(|| async { Json(serde_json::json!({ "ok": true })) }),
+            )
+            .nest(&base_path, app)
+    };
 
     let addr: SocketAddr = env::var("JASU_API_ADDR")
         .or_else(|_| env::var("JASU_ADDR"))
@@ -179,6 +218,61 @@ async fn main() -> anyhow::Result<()> {
 
 fn env_or_legacy(primary: &str, legacy: &str) -> Option<String> {
     env::var(primary).or_else(|_| env::var(legacy)).ok()
+}
+
+/// Deja el prefijo en la forma que espera `Router::nest`: con barra delante y
+/// sin barra detrás. Vacío significa servir en la raíz, que es lo de siempre.
+fn normalized_base_path(raw: Option<String>) -> String {
+    let trimmed = raw.unwrap_or_default();
+    let trimmed = trimmed.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        String::new()
+    } else {
+        format!("/{trimmed}")
+    }
+}
+
+/// Devuelve la ruta del `index.html` que hay que servir.
+///
+/// Sin prefijo es el del propio artefacto y no se toca nada. Con prefijo hay que
+/// hacer dos cosas —mover las rutas absolutas que Vite hornea al compilar e
+/// inyectar la base de la API— y el resultado se escribe en un temporal, porque
+/// el directorio de estáticos viene de la imagen y es de sólo lectura. Se
+/// regenera en cada arranque, así que no es estado: es una copia derivada.
+///
+/// Si algo falla se devuelve el original. Servir la aplicación mal enrutada es
+/// un fallo visible en cuanto se abre; no arrancar por un fichero temporal no lo
+/// sería tanto.
+fn prepared_index_html(static_dir: &str, base_path: &str) -> String {
+    let original = format!("{static_dir}/index.html");
+    if base_path.is_empty() {
+        return original;
+    }
+    let Ok(source) = std::fs::read_to_string(&original) else {
+        tracing::warn!(path = %original, "no se pudo leer index.html");
+        return original;
+    };
+    let mut rewritten = source
+        .replace("href=\"/", &format!("href=\"{base_path}/"))
+        .replace("src=\"/", &format!("src=\"{base_path}/"));
+    let injection = format!(
+        "<script>window.__JASU_API_BASE__={:?};</script>",
+        format!("{base_path}/api")
+    );
+    match rewritten.find("</head>") {
+        Some(position) => rewritten.insert_str(position, &injection),
+        None => {
+            tracing::warn!("index.html sin </head>: no se pudo inyectar la base de la API");
+            return original;
+        }
+    }
+    let target = env::temp_dir().join("jasu-index.html");
+    if let Err(error) = std::fs::write(&target, rewritten) {
+        tracing::warn!(%error, "no se pudo escribir el index.html reescrito");
+        return original;
+    }
+    tracing::info!(base = %base_path, "sirviendo la aplicación bajo un prefijo");
+    target.to_string_lossy().into_owned()
 }
 
 async fn auth(
