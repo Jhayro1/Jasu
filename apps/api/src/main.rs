@@ -262,16 +262,27 @@ fn normalized_base_path(raw: Option<String>) -> String {
 /// fichero temporal no lo sería tanto.
 fn prepared_index_html(static_dir: &str, base_path: &str) -> String {
     let original = format!("{static_dir}/index.html");
-    if base_path.is_empty() {
+    // Cuando la aplicación vive en la raíz y nadie autentica por ella, el fichero
+    // del artefacto ya vale tal cual: la base `/api` es correcta.
+    if base_path.is_empty() && env::var("JASU_TRUSTED_PROXY_AUTH").is_err() {
         return original;
     }
     let Ok(source) = std::fs::read_to_string(&original) else {
         tracing::warn!(path = %original, "no se pudo leer index.html");
         return original;
     };
+    // Cuando quien sirve la aplicación autentica por su cuenta y añade la
+    // credencial, la interfaz no debe pedir un token: sería pedir dos veces lo
+    // mismo y, peor, obligar a que un token que da ejecución de SQL llegue al
+    // navegador sin ninguna necesidad.
+    let proxy_auth = matches!(
+        env::var("JASU_TRUSTED_PROXY_AUTH").unwrap_or_default().as_str(),
+        "1" | "true" | "yes"
+    );
     let injection = format!(
-        "<script>window.__JASU_API_BASE__={:?};</script>",
-        format!("{base_path}/api")
+        "<script>window.__JASU_API_BASE__={:?};window.__JASU_PROXY_AUTH__={};</script>",
+        format!("{base_path}/api"),
+        proxy_auth
     );
     let mut rewritten = source;
     match rewritten.find("</head>") {

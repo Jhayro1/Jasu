@@ -471,8 +471,23 @@ export function hasJasuApiToken(): boolean {
   return Boolean(getJasuApiToken());
 }
 
+/**
+ * Cierto cuando quien sirve la aplicación ya autentica por su cuenta y añade la
+ * credencial a cada petición.
+ *
+ * Es el caso de un panel que la aloja detrás de su propia sesión: pedirle además
+ * un token al usuario sería pedirle dos veces lo mismo, y obligaría a que ese
+ * token —que da ejecución de SQL— viajara hasta el navegador sin necesidad.
+ */
+function proxyHandlesAuth(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    (window as Window & { __JASU_PROXY_AUTH__?: boolean }).__JASU_PROXY_AUTH__ === true
+  );
+}
+
 export function requiresJasuApiToken(): boolean {
-  return !defaultToken;
+  return !defaultToken && !proxyHandlesAuth();
 }
 
 export function isTauriRuntime(): boolean {
